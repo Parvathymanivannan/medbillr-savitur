@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedBillr — Savitur Healthcare Automated Invoicing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1611;
+    --ink-2: #4a4540;
+    --paper: #faf8f4;
+    --paper-2: #f2efe8;
+    --accent: #1b4f8a;
+    --accent-light: #e8f0fb;
+    --green: #2d6a4f;
+    --green-light: #e8f5ee;
+    --red: #9b2335;
+    --border: #ddd9ce;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--paper); color: var(--ink); min-height: 100vh; padding: 1.5rem; }
+  
+  .app-header { background: #0f2541; padding: 1rem 1.5rem; border-radius: var(--radius); color: white; display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+  
+  .btn { font-family: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-outline { background: transparent; color: var(--ink); border: 1.5px solid var(--border); }
+  .btn-outline:hover { background: var(--paper-2); }
+  .btn-success { background: var(--green); color: white; }
+  .btn-sm { font-size: 11.5px; padding: 4px 8px; }
+
+  .workspace-grid { display: grid; grid-template-columns: 1fr 340px; gap: 1.5rem; align-items: start; }
+  .section-card { background: white; border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 2px 6px rgba(0,0,0,0.02); }
+  .section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; display: block; letter-spacing: 0.5px; }
+  
+  .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .field-group { display: flex; flex-direction: column; gap: 4px; }
+  .field-label { font-size: 11px; font-weight: 600; color: var(--ink-2); }
+  .field-input { font-family: inherit; font-size: 13px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 6px; background: var(--paper); outline: none; width: 100%; }
+  .field-input:focus { border-color: var(--accent); background: white; }
+
+  .bill-table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 13px; }
+  .bill-table th { background: var(--paper-2); padding: 8px; text-align: left; font-weight: 700; color: var(--ink-2); }
+  .bill-table td { padding: 6px 8px; border-bottom: 1px solid var(--paper-2); vertical-align: middle; }
+
+  .totals-wrapper { display: flex; justify-content: flex-end; margin-top: 1rem; }
+  .totals-box { width: 100%; font-size: 13px; display: flex; flex-direction: column; gap: 6px; background: var(--paper-2); padding: 12px; border-radius: 6px; }
+  .grand-row { font-weight: 700; font-size: 14px; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; display: flex; justify-content: space-between; }
+
+  .collapsible-trigger { font-size: 12px; font-weight: 600; color: var(--accent); background: none; border: none; cursor: pointer; text-align: left; margin-top: 5px; text-decoration: underline; }
+  .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: #0f2541; color: white; padding: 10px 20px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity 0.2s ease; z-index: 1000; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(15,37,65,0.4); z-index: 200; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.2s; backdrop-filter: blur(3px); }
+  .modal-overlay.show { opacity: 1; pointer-events: all; }
+  .modal { background: white; border-radius: var(--radius); width: 850px; max-width: 95vw; box-shadow: 0 8px 30px rgba(0,0,0,0.15); overflow: hidden; }
+  .modal-header { padding: 1.25rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--paper-2); }
+  .modal-body { padding: 2rem; max-height: 70vh; overflow-y: auto; background: white; }
+  .modal-footer { padding: 1rem; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; background: var(--paper-2); }
+  
+  .currency-toggle-row { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 6px 10px; border-radius: 6px; border: 1px dashed var(--border); margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <h2>Savitur Invoicing Desk</h2>
+  <div style="display:flex; gap:8px;">
+    <button class="btn btn-ghost" onclick="initiateNewCleanForm()">🔄 Reset Form</button>
+    <button class="btn btn-outline" style="color:white; border-color:white;" onclick="triggerDirectPreviewRenderModal()">👁 Live Preview</button>
+    <button class="btn btn-primary" onclick="triggerSystemHardcopyPrinterEngine()">🖨 Print Out Bill</button>
+  </div>
+</div>
+
+<div class="workspace-grid">
+  <!-- LEFT COLUMN: WORKSPACE FORM -->
+  <div class="main-workspace">
+    
+    <!-- PACKAGING MACRO ROW -->
+    <div class="section-card" style="background: var(--accent-light); border-color: #bcccdf; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div>
+        <strong style="color:var(--accent); font-size:14px;">⚡ Enter Total Package Target Amount Below First, then Auto-Generate:</strong>
+        <p style="font-size:11.5px; color:#555; margin-top:2px;">Type your total package target price into the Rate Cost input on Row 1 first, then click this button to complete the form.</p>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="runMacroInjectDefaultOncologySuite()">Inject Balanced 28-Day Package Structure</button>
+    </div>
+
+    <!-- DEMOGRAPHICS -->
+    <div class="section-card">
+      <span class="section-title">1. Patient Profile Info</span>
+      <div class="grid-form">
+        <div class="field-group"><label class="field-label">Bill Reference No</label><input type="text" id="f-bill-no" class="field-input" value="PROVISIONAL"></div>
+        <div class="field-group"><label class="field-label">Patient ID</label><input type="text" id="f-p-id" class="field-input" placeholder=""></div>
+        <div class="field-group"><label class="field-label">Patient Full Name</label><input type="text" id="f-p-name" class="field-input" placeholder=""></div>
+        <div class="field-group"><label class="field-label">Age (Yrs)</label><input type="number" id="f-p-age-num" class="field-input" placeholder="e.g. 63"></div>
+        <div class="field-group">
+          <label class="field-label">Gender</label>
+          <select id="f-p-gender" class="field-input">
+            <option value="Female">Female</option>
+            <option value="Male">Male</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-form" style="margin-top:10px;">
+        <div class="field-group"><label class="field-label">Treatment Start Date</label><input type="date" id="f-treatment-start" class="field-input" value=""></div>
+        <div class="field-group"><label class="field-label">Contact Phone</label><input type="text" id="f-p-phone" class="field-input" placeholder="+91-"></div>
+        <div class="grid-form" style="grid-column: span 3; width: 100%;">
+          <div class="field-group" style="width: 100%;"><label class="field-label">Residential Address</label><input type="text" id="f-p-addr" class="field-input" placeholder="City Address"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CLINICAL CASE META -->
+    <div class="section-card">
+      <span class="section-title">2. Clinical Assignment Specifics</span>
+      <div class="grid-form">
+        <div class="field-group"><label class="field-label">Consultant In Charge</label><input type="text" id="f-consultant" class="field-input" value="Dr. Alphy Zachson"></div>
+        <div class="field-group"><label class="field-label">Billing Date Context</label><input type="date" id="f-date" class="field-input" value=""></div>
+      </div>
+    </div>
+
+    <!-- CHARGES LIST DYNAMIC GRID -->
+    <div class="section-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span class="section-title" style="margin-bottom:0;">3. Protocol Breakdown Matrix Rows</span>
+        <button class="btn btn-outline btn-sm" onclick="createNewBlankServiceRowData()">＋ Append Custom Row</button>
+      </div>
+      
+      <table class="bill-table">
+        <thead>
+          <tr style="background:#f4f4f4;">
+            <th style="width:35%">Grouping Category</th>
+            <th>Particulars Description Protocol</th>
+            <th style="width:15%">Date</th>
+            <th style="width:15%">Rate Cost</th>
+            <th style="width:15%">Multiplier</th>
+            <th style="width:15%; text-align:right;">Subtotal</th>
+            <th style="width:5%"></th>
+          </tr>
+        </thead>
+        <tbody id="tbody-treatment-lines"></tbody>
+      </table>
+    </div>
+
+    <div class="section-card">
+      <span class="section-title">4. Conditions Guidelines</span>
+      <textarea id="f-directives" class="field-input" rows="2" style="background:white; resize:vertical;">Medical consultations & assessment protocols verified under standard corporate healthcare provisions.</textarea>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN: CONTROL PANEL & TOTALS -->
+  <div class="side-panel">
+    <div class="section-card" style="background: #faf9f5;">
+      <span class="section-title" style="color:var(--green)">📊 Financial Valuation Summaries</span>
+      
+      <div class="currency-toggle-row">
+        <span style="font-size:12px; font-weight:600; color:var(--ink-2);">Localization Currency:</span>
+        <select id="f-currency-select" class="field-input" style="width:110px; padding:4px 8px; font-weight:600;" onchange="handleCurrencyContextSwitch()">
+          <option value="₹">INR (₹)</option>
+          <option value="$">USD ($)</option>
+        </select>
+      </div>
+
+      <div class="totals-box">
+        <div style="display:flex; justify-content:space-between;"><span>Gross Subtotal:</span><span id="lbl-total-gross">₹0.00</span></div>
+        <div style="display:flex; justify-content:space-between; color:var(--red); align-items:center;">
+          <span>Discount:</span>
+          <input type="number" id="f-discount" value="0" oninput="runLiveTotalsCalculationEngine()" style="width:100px; text-align:right; font-size:12px; padding:4px;">
+        </div>
+        
+        <button class="collapsible-trigger" onclick="toggleElementDisplayNode('advanced-tax-panel')">🔧 GST Levies Adjustment</button>
+        <div id="advanced-tax-panel" style="display:none; padding-top:8px; border-top:1px dashed #ccc; margin-top:4px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <label style="font-size:12px; font-weight:600;"><input type="checkbox" id="f-gst-toggle" onchange="runLiveTotalsCalculationEngine()"> Enable GST (5%)</label>
+            <div style="display:flex; align-items:center; gap:2px;">
+              <input type="number" id="f-gst-percentage" value="5" min="0" max="100" style="width:45px; padding:2px; text-align:center; font-size:12px;" oninput="runLiveTotalsCalculationEngine()"> %
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; color:#666; font-size:12px;"><span>CGST Split:</span><span id="lbl-total-cgst">₹0.00</span></div>
+          <div style="display:flex; justify-content:space-between; color:#666; font-size:12px;"><span>SGST Split:</span><span id="lbl-total-sgst">₹0.00</span></div>
+        </div>
+
+        <div class="grand-row"><span>Net Balance:</span><span id="lbl-total-grand">₹0.00</span></div>
+        
+        <!-- MOP & RECEIPT FORM FIELDS -->
+        <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #ccc; display:flex; flex-direction:column; gap:6px;">
+          <div class="field-group">
+            <span class="field-label" style="color:var(--green)">Mode of Payment (MOP):</span>
+            <input type="text" id="f-payment-mop" value="Cash" class="field-input" style="padding:4px;" placeholder="Leave empty to hide MOP">
+          </div>
+          <div class="field-group">
+            <span class="field-label" style="color:var(--green)">Receipt Reference Number:</span>
+            <input type="text" id="f-payment-receipt" value="42611" class="field-input" style="padding:4px; font-family:monospace;" placeholder="Leave empty to hide ref">
+          </div>
+          <div class="field-group">
+            <span class="field-label" style="color:var(--green)">Total Advance Deposits Logged:</span>
+            <input type="number" id="f-paid-sum" value="0" class="field-input" oninput="runLiveTotalsCalculationEngine()" style="padding:4px; font-weight:700; color:var(--green)">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <span class="section-title">🏢 Institutional Identity Setup</span>
+      <div class="field-group" style="margin-bottom:8px;"><label class="field-label">Clinic Branding Name</label><input type="text" id="cfg-name" class="field-input" value="Savitur Healthcare"></div>
+      <div class="field-group" style="margin-bottom:8px;"><label class="field-label">GSTIN Registry Code</label><input type="text" id="cfg-gst" class="field-input" value="GSTIN29AFPFS2892Q1ZO"></div>
+      <div class="field-group" style="margin-bottom:12px;"><label class="field-label">Desk Contact Phone</label><input type="text" id="cfg-phone" class="field-input" value="+91-80508 12418"></div>
+      <button class="btn btn-outline btn-sm" style="width:100%; margin-top:8px;" onclick="saveSettingsToAppCoreState()">Commit Properties</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="preview-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 style="font-weight:700; color:var(--ink);">Live Document Print Preview</h3>
+      <button style="background:none; border:none; font-size:24px; cursor:pointer; color:var(--red);" onclick="closeModalNode('preview-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="preview-content"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModalNode('preview-modal')">Close Frame</button>
+      <button class="btn btn-primary" onclick="triggerSystemHardcopyPrinterEngine()">🖨 Trigger System Print Run</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast-el">Data synchronized securely</div>
+
+<script>
+let formItemsArray = [];
+let lastSelectedCurrency = '₹';
+let localSettingsObj = {
+  name: 'Savitur Healthcare',
+  phone: '+91-80508 12418',
+  gst: 'GSTIN29AFPFS2892Q1ZO',
+  address: 'C Block, 204 unit, Garden of Eden-UKN, Pattandur Agrahara Kalidasa road, Whitefield, Bangalore - 560066.',
+  logoImg: 'https://saviturhealthcare.com/wp-content/uploads/2026/06/Savitur-Healthcare-Healing-Through-Innovation-2-e1783494620921.png',
+  signImg: 'https://saviturhealthcare.com/wp-content/uploads/2026/07/logo-seal.png'
+};
+
+function createNewBlankServiceRowData(prefilledData = null) {
+  const tbody = document.getElementById('tbody-treatment-lines');
+  if(!tbody) return;
+  
+  const currentIdx = formItemsArray.length;
+  const data = prefilledData || { category: 'Cytotron Protocol Procedures', desc:'', date:'', rate:0, calcType:'manual', qty:1 };
+  formItemsArray.push(data);
+  
+  const tr = document.createElement('tr');
+  tr.id = `row-tr-item-${currentIdx}`;
+  tr.innerHTML = `
+    <td>
+      <select class="field-input" style="padding:3px; font-size:11px;" onchange="formItemsArray[${currentIdx}].category=this.value; runLiveTotalsCalculationEngine();">
+        <option value="Cytotron Protocol Procedures" ${data.category==='Cytotron Protocol Procedures'?'selected':''}>Sub-total: Cytotron Protocol Procedures</option>
+      </select>
+    </td>
+    <td><input type="text" class="field-input" style="padding:4px;" id="item-desc-input-${currentIdx}" value="${data.desc}" oninput="formItemsArray[${currentIdx}].desc=this.value" placeholder="Description Particulars"></td>
+    <td><input type="text" class="field-input" style="padding:4px;" id="item-date-input-${currentIdx}" value="${data.date}" oninput="formItemsArray[${currentIdx}].date=this.value" placeholder="dd-mm-yyyy"></td>
+    <td><input type="number" class="field-input" style="padding:4px; text-align:right;" id="item-rate-input-${currentIdx}" value="${data.rate || ''}" oninput="formItemsArray[${currentIdx}].rate=parseFloat(this.value)||0; runLiveTotalsCalculationEngine();" placeholder="Enter Amount"></td>
+    <td>
+      <select class="field-input" style="padding:3px; font-size:11px;" id="item-calctype-select-${currentIdx}" onchange="formItemsArray[${currentIdx}].calcType=this.value; toggleQtyFieldInputDisabledMode(${currentIdx}); runLiveTotalsCalculationEngine();">
+        <option value="manual" ${data.calcType==='manual'?'selected':''}>Manual Count</option>
+        <option value="28days" ${data.calcType==='28days'?'selected':''}>x 28 Days</option>
+      </select>
+      <input type="number" id="item-qty-input-${currentIdx}" class="field-input" style="padding:2px; text-align:center; width:60px; margin:4px auto 0 auto; display:${data.calcType==='manual'?'block':'none'};" value="${data.qty}" oninput="formItemsArray[${currentIdx}].qty=parseInt(this.value)||0; runLiveTotalsCalculationEngine();">
+    </td>
+    <td style="text-align:right; font-family:monospace; font-weight:600;" id="lbl-item-sub-${currentIdx}">₹0.00</td>
+    <td><button style="background:none; border:none; color:var(--red); cursor:pointer; font-weight:700;" onclick="formItemsArray[currentIdx]=null; document.getElementById('row-tr-item-${currentIdx}').remove(); runLiveTotalsCalculationEngine();">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+  runLiveTotalsCalculationEngine();
+}
+
+function toggleQtyFieldInputDisabledMode(idx) {
+  if (!formItemsArray[idx]) return;
+  const selectNodeVal = formItemsArray[idx].calcType;
+  const targetInput = document.getElementById(`item-qty-input-${idx}`);
+  if(targetInput) {
+    targetInput.style.display = selectNodeVal === 'manual' ? 'block' : 'none';
+  }
+}
+
+function runLiveTotalsCalculationEngine() {
+  const symbol = document.getElementById('f-currency-select')?.value || '₹';
+  let gross = 0;
+  
+  formItemsArray.forEach((it, idx) => {
+    if(!it) return;
+    let computedQty = it.calcType === '28days' ? 28 : (it.qty || 1);
+    let total = it.rate * computedQty;
+    gross += total;
+    let label = document.getElementById(`lbl-item-sub-${idx}`);
+    if(label) label.textContent = `${symbol}${total.toFixed(2)}`;
+  });
+  
+  let discount = parseFloat(document.getElementById('f-discount').value) || 0;
+  let net = Math.max(0, gross - discount);
+  
+  let gstToggle = document.getElementById('f-gst-toggle')?.checked;
+  let gstPct = parseFloat(document.getElementById('f-gst-percentage').value) || 0;
+  
+  let totalGstSum = gstToggle ? (net * (gstPct / 100)) : 0;
+  let cgstSplit = totalGstSum / 2;
+  let sgstSplit = totalGstSum / 2;
+  let grandTotal = net + totalGstSum;
+  
+  document.getElementById('lbl-total-gross').textContent = `${symbol}${gross.toFixed(2)}`;
+  document.getElementById('lbl-total-cgst').textContent = `${symbol}${cgstSplit.toFixed(2)}`;
+  document.getElementById('lbl-total-sgst').textContent = `${symbol}${sgstSplit.toFixed(2)}`;
+  document.getElementById('lbl-total-grand').textContent = `${symbol}${grandTotal.toFixed(2)}`;
+}
+
+function handleCurrencyContextSwitch() {
+  const currentSymbol = document.getElementById('f-currency-select').value;
+  const exchangeRate = 84.0;
+  
+  if (currentSymbol === lastSelectedCurrency) return;
+  
+  formItemsArray.forEach((it, idx) => {
+    if (!it) return;
+    const currentRateInput = document.getElementById(`item-rate-input-${idx}`);
+    if (currentRateInput && currentRateInput.value !== '') {
+      let oldRate = parseFloat(currentRateInput.value) || 0;
+      let newRate = (currentSymbol === '$') ? (oldRate / exchangeRate) : (oldRate * exchangeRate);
+      it.rate = newRate;
+      currentRateInput.value = Number(newRate.toFixed(2));
+    }
+  });
+
+  const discInput = document.getElementById('f-discount');
+  if (discInput && discInput.value !== '') {
+    let oldDisc = parseFloat(discInput.value) || 0;
+    discInput.value = Number(((currentSymbol === '$') ? (oldDisc / exchangeRate) : (oldDisc * exchangeRate)).toFixed(2));
+  }
+
+  const paidInput = document.getElementById('f-paid-sum');
+  if (paidInput && paidInput.value !== '') {
+    let oldPaid = parseFloat(paidInput.value) || 0;
+    paidInput.value = Number(((currentSymbol === '$') ? (oldPaid / exchangeRate) : (oldPaid * exchangeRate)).toFixed(2));
+  }
+
+  lastSelectedCurrency = currentSymbol;
+  runLiveTotalsCalculationEngine();
+}
+
+function runMacroInjectDefaultOncologySuite() {
+  let userTargetBill = parseFloat(document.getElementById('item-rate-input-0')?.value) || 0;
+  
+  if (userTargetBill <= 0) {
+    alert("Please enter your desired total Package Amount in the first row Rate field before generating.");
+    return;
+  }
+
+  const symbol = document.getElementById('f-currency-select')?.value || '₹';
+  let exchangeRate = 84.0;
+  let FX = (symbol === '$') ? exchangeRate : 1.0;
+  
+  let discountValue = 19500 / FX;
+  let singleDayTreatmentRate = (userTargetBill + discountValue) / 28;
+
+  // Clear out initial template arrays so rows do not compound/double calculate
+  document.getElementById('tbody-treatment-lines').innerHTML = '';
+  formItemsArray = [];
+
+  document.getElementById('f-discount').value = Number(discountValue.toFixed(2));
+  document.getElementById('f-paid-sum').value = Number(userTargetBill.toFixed(2));
+  document.getElementById('f-payment-mop').value = "Cash";
+  document.getElementById('f-payment-receipt').value = "42611";
+  document.getElementById('f-gst-toggle').checked = false;
+  
+  let prefillList = [
+    { category: 'Cytotron Protocol Procedures', desc: 'RF QMR-FRB Treatment Procedure charges', date: '20-04-2026', rate: singleDayTreatmentRate, calcType: '28days', qty: 28 }
+  ];
+
+  prefillList.forEach(obj => createNewBlankServiceRowData(obj));
+  runLiveTotalsCalculationEngine();
+  displayToastAlert('⚡ Balanced dynamic breakdown structure initialized!');
+}
+
+function compileDocumentMarkupHTMLBlock() {
+  const billNo = document.getElementById('f-bill-no')?.value || 'PROVISIONAL';
+  const pId = document.getElementById('f-p-id')?.value || '—';
+  const pName = document.getElementById('f-p-name')?.value || '—';
+  const pAge = document.getElementById('f-p-age-num')?.value || '—';
+  const pGender = document.getElementById('f-p-gender')?.value || '—';
+  const pPhone = document.getElementById('f-p-phone')?.value || '—';
+  const pAddr = document.getElementById('f-p-addr')?.value || '—';
+  const consultant = document.getElementById('f-consultant')?.value || '—';
+  const dateStr = document.getElementById('f-date')?.value || '—';
+  const directives = document.getElementById('f-directives')?.value || '—';
+  const treatmentStart = document.getElementById('f-treatment-start')?.value || '—';
+  
+  const symbol = document.getElementById('f-currency-select')?.value || '₹';
+  const mopVal = document.getElementById('f-payment-mop')?.value || '';
+  const receiptVal = document.getElementById('f-payment-receipt')?.value || '';
+
+  const filteredLines = formItemsArray.filter(i => i !== null);
+  const getSubSum = (c) => filteredLines.filter(i=>i.category===c).reduce((sum,v)=>{
+    let computedQty = v.calcType === '28days' ? 28 : (v.qty || 1);
+    return sum + (v.rate * computedQty);
+  }, 0);
+  
+  let subD = getSubSum('Cytotron Protocol Procedures');
+  let grossSum = subD;
+  
+  let discount = parseFloat(document.getElementById('f-discount')?.value) || 0;
+  let net = grossSum - discount;
+  
+  let gstToggle = document.getElementById('f-gst-toggle')?.checked || false;
+  let gstPct = parseFloat(document.getElementById('f-gst-percentage')?.value) || 0;
+  let totalGstSum = gstToggle ? (net * (gstPct / 100)) : 0;
+  let cgstSplit = totalGstSum / 2;
+  let sgstSplit = totalGstSum / 2;
+  let grand = net + totalGstSum;
+  let paid = parseFloat(document.getElementById('f-paid-sum')?.value) || 0;
+
+  let tableRowsBlock = '';
+  const generateSubSectionBlock = (title, items, totalVal) => {
+    if(items.length === 0) return '';
+    let blocks = `<tr><td colspan="4" style="font-weight:700; background:#f5f5f5; padding:6px 8px;">${title}</td></tr>`;
+    items.forEach(it => {
+      let runQty = it.calcType === '28days' ? 28 : (it.qty || 1);
+      blocks += `<tr>
+        <td style="padding:6px 8px; padding-left:15px;">${it.desc}</td>
+        <td>${symbol}${it.rate.toFixed(2)}</td>
+        <td style="text-align:center;">${runQty}</td>
+        <td style="text-align:right; font-family:monospace;">${symbol}${(it.rate*runQty).toFixed(2)}</td>
+      </tr>`;
+    });
+    blocks += `<tr style="font-weight:600;"><td colspan="3" style="text-align:right; padding:6px 8px;">Sub-total:</td><td style="text-align:right; font-family:monospace; padding:6px 8px;">${symbol}${totalVal.toFixed(2)}</td></tr>`;
+    return blocks;
+  };
+
+  tableRowsBlock += generateSubSectionBlock('Cytotron Protocol Procedures:', filteredLines.filter(i=>i.category==='Cytotron Protocol Procedures'), subD);
+
+  let gstMarkupLines = gstToggle ? `
+    <tr><td>Central GST Amount @ ${(gstPct/2).toFixed(1)}%:</td><td style="text-align:right; font-family:monospace;">${symbol}${cgstSplit.toFixed(2)}</td></tr>
+    <tr><td>State GST Amount @ ${(gstPct/2).toFixed(1)}%:</td><td style="text-align:right; font-family:monospace;">${symbol}${sgstSplit.toFixed(2)}</td></tr>
+  ` : '';
+
+  let depositLedgerRenderMarkup = '';
+  if(mopVal.trim() !== '' || receiptVal.trim() !== '' || paid > 0) {
+    depositLedgerRenderMarkup = `
+      <tr style="font-weight:600; color:#555; border-top:1px dashed #ccc;">
+        <td>Payment Method Details:</td>
+        <td style="text-align:right;">
+          ${mopVal ? `Mode: ${mopVal}` : ''} ${receiptVal ? `| Ref: #${receiptVal}` : ''}
+        </td>
+      </tr>
+      <tr style="color:var(--green); font-weight:700;">
+        <td>Total Received Deposits Amount:</td>
+        <td style="text-align:right; font-family:monospace;">${symbol}${paid.toFixed(2)}</td>
+      </tr>
+    `;
+  }
+
+  let signatureBlockMarkup = localSettingsObj.signImg ? `
+    <div style="float:right; text-align:center; margin-top:10px;">
+      <img src="${localSettingsObj.signImg}" style="max-height:150px; display:block; margin:0 auto 4px auto;">
+      <div style="font-weight:700; font-size:12px; border-top:1px dashed #777; padding-top:4px; min-width:180px; color:#1b4f8a;">For Savitur Healthcare</div>
+    </div>
+  ` : `<div style="float:right; border-top:1px solid #777; margin-top:60px; width:180px; text-align:center; padding-top:4px; font-weight:700; color:#1b4f8a;">For Savitur Healthcare</div>`;
+
+  return `
+    <div style="color:black; font-size:13px; font-family:sans-serif; line-height:1.45; padding:10px; background:white;">
+      <div style="text-align:center; margin-bottom:15px;">
+        <img src="${localSettingsObj.logoImg}" alt="Savitur Healthcare Logo" style="height:60px; max-width:100%; object-fit:contain; margin-bottom:5px;">
+        <p style="font-size:11.5px; color:#444;">Address: ${localSettingsObj.address}<br>Phone: ${localSettingsObj.phone} | <strong>GSTIN: ${localSettingsObj.gst}</strong></p>
+      </div>
+      <hr style="border:none; height:3px; background:#1b4f8a; margin-bottom:15px;">
+      
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; background:#fafafa; border:1px solid #e1e6eb; padding:10px; border-radius:6px; margin-bottom:15px;">
+        <div>
+          <strong>Patient ID:</strong> ${pId}<br><strong>Patient Name:</strong> ${pName}<br><strong>Age / Gender:</strong> ${pAge} Yrs / ${pGender}<br><strong>Phone:</strong> ${pPhone}<br><strong>Address:</strong> ${pAddr}
+        </div>
+        <div style="border-left:1px solid #ddd; padding-left:15px;">
+          <strong>Bill No:</strong> ${billNo}<br><strong>Bill Date:</strong> ${dateStr}<br><strong>Treatment Start Date:</strong> ${treatmentStart}<br><strong>Consultant:</strong> ${consultant}
+        </div>
+      </div>
+
+      <h4 style="text-transform:uppercase; color:#1b4f8a; margin-bottom:8px; border-bottom:1px dashed #1b4f8a; padding-bottom:3px;">Patient Bill (Tax Invoice Details)</h4>
+
+      <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:15px;" border="1" borderColor="#ddd">
+        <thead><tr style="background:#e8f0fb;"><th style="padding:6px 8px;">Particulars Description Protocol</th><th style="width:15%; padding:6px 8px;">Rate</th><th style="width:10%; padding:6px 8px;">Qty</th><th style="width:15%; padding:6px 8px; text-align:right;">Amount</th></tr></thead>
+        <tbody>${tableRowsBlock}</tbody>
+      </table>
+
+      <div style="display:grid; grid-template-columns:1.1fr 1fr; gap:20px; align-items:start; margin-bottom:15px;">
+        <div style="border:1px dashed #2d6a4f; background:#f4fbf7; padding:8px; border-radius:4px; font-size:11.5px; white-space:pre-line;"><strong>Directives &amp; Conditions:</strong>\n${directives}</div>
+        <div>
+          <table style="width:100%; font-size:12.5px; line-height:1.5;">
+            <tr><td>Total Gross Amount:</td><td style="text-align:right; font-family:monospace;">${symbol}${grossSum.toFixed(2)}</td></tr>
+            <tr style="color:var(--red);"><td>Deductible Discount:</td><td style="text-align:right; font-family:monospace;">-${symbol}${discount.toFixed(2)}</td></tr>
+            <tr style="border-top:1px solid #ddd; font-weight:600;"><td>Net Taxable Valuation:</td><td style="text-align:right; font-family:monospace;">${symbol}${net.toFixed(2)}</td></tr>
+            ${gstMarkupLines}
+            <tr style="background:#0f2541; color:white; font-weight:700;"><td style="padding:4px 6px;">Net Amount (Incl. Tax):</td><td style="text-align:right; padding:4px 6px; font-family:monospace;">${symbol}${grand.toFixed(2)}</td></tr>
+            ${depositLedgerRenderMarkup}
+          </table>
+        </div>
+      </div>
+      <div style="margin-top:20px; clear:both; height:100px;">${signatureBlockMarkup}</div>
+    </div>
+  `;
+}
+
+function initiateNewCleanForm() {
+  document.getElementById('tbody-treatment-lines').innerHTML = '';
+  formItemsArray = [];
+  
+  document.getElementById('f-bill-no').value = 'PROVISIONAL';
+  document.getElementById('f-p-id').value = '';
+  document.getElementById('f-p-name').value = '';
+  document.getElementById('f-p-age-num').value = '';
+  document.getElementById('f-p-gender').value = 'Female';
+  document.getElementById('f-p-phone').value = '';
+  document.getElementById('f-p-addr').value = '';
+  document.getElementById('f-treatment-start').value = '';
+  document.getElementById('f-discount').value = 0;
+  document.getElementById('f-paid-sum').value = 0;
+  document.getElementById('f-payment-mop').value = 'Cash';
+  document.getElementById('f-payment-receipt').value = '';
+  document.getElementById('f-gst-toggle').checked = false;
+  
+  createNewBlankServiceRowData();
+}
+
+function triggerDirectPreviewRenderModal() {
+  document.getElementById('preview-content').innerHTML = compileDocumentMarkupHTMLBlock();
+  openModalNode('preview-modal');
+}
+
+function triggerSystemHardcopyPrinterEngine() {
+  const pWin = window.open('', '_blank');
+  if(!pWin) {
+    alert("⚠️ Window target interception blocked. Please allow browser popup permissions.");
+    return;
+  }
+  pWin.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Print Output Matrix</title>
+      <link rel="preconnect" href="https://fonts.googleapis.com">
+      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+      <style>body { font-family:'Plus Jakarta Sans', sans-serif; background:white; padding:1cm; }</style>
+    </head>
+    <body style="margin:0; padding:0;">${compileDocumentMarkupHTMLBlock()}</body>
+    </html>
+  `);
+  pWin.document.close();
+  pWin.focus();
+  pWin.print();
+}
+
+function toggleElementDisplayNode(id) {
+  const target = document.getElementById(id);
+  if(target) target.style.display = target.style.display === 'none' ? 'block' : 'none';
+}
+
+function processFileToStoreBase64Cache(input) {
+  const f = input.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    localSettingsObj.signImg = e.target.result;
+    document.getElementById('cfg-sign-preview').src = e.target.result;
+    document.getElementById('cfg-sign-preview').style.display = 'inline-block';
+    document.getElementById('cfg-sign-msg').style.display = 'none';
+  };
+  reader.readAsDataURL(f);
+}
+
+function saveSettingsToAppCoreState() {
+  localSettingsObj.name = document.getElementById('cfg-name').value;
+  localSettingsObj.gst = document.getElementById('cfg-gst').value;
+  localSettingsObj.phone = document.getElementById('cfg-phone').value;
+  displayToastAlert('✓ Core metrics updated successfully');
+}
+
+function drawSettingsPanelConfigurations() {
+  document.getElementById('cfg-name').value = localSettingsObj.name;
+  document.getElementById('cfg-gst').value = localSettingsObj.gst;
+  document.getElementById('cfg-phone').value = localSettingsObj.phone;
+  if(localSettingsObj.signImg) {
+    document.getElementById('cfg-sign-preview').src = localSettingsObj.signImg;
+    document.getElementById('cfg-sign-preview').style.display = 'inline-block';
+    document.getElementById('cfg-sign-msg').style.display = 'none';
+  }
+}
+
+function openModalNode(id) { document.getElementById(id).classList.add('show'); }
+function closeModalNode(id) { document.getElementById(id).classList.remove('show'); }
+
+function displayToastAlert(m) {
+  const t = document.getElementById('toast-el');
+  if(t) {
+    t.textContent = m; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+}
+
+initiateNewCleanForm();
+</script>
+</body>
+</html>
